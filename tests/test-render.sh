@@ -219,7 +219,7 @@ if command -v xmllint >/dev/null; then
     check 'xmllint: mount is well-formed' xmllint --noout "$tmp/out/icecast-mount.xml"
     check 'xmllint: mount has the expected content' test "$(xmllint --xpath \
         'concat(/mount/mount-name, " ", /mount/username, " ", /mount/password, " ", //option[@name="filename"]/@value)' \
-        "$tmp/out/icecast-mount.xml")" = "/mpd.ogg source $password /etc/icecast2/loopback.htpasswd"
+        "$tmp/out/icecast-mount.xml")" = "/mpd.ogg source $password /var/lib/icecast2/listeners.htpasswd"
 else
     skip 'xmllint not installed'
 fi
