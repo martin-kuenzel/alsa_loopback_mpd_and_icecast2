@@ -169,7 +169,9 @@ docker build -q -t "$PVE_STUB_IMAGE" "$tmp/image" >/dev/null || die "cannot buil
 
 # --- Refusals ---------------------------------------------------------------
 
-refuses "needs root" 'run as root' unshare --user "$root/scripts/pve-create-lxc.sh" -y
+# Without its capabilities, root can only read files of its own: use a copy.
+install -D "$root/scripts/pve-create-lxc.sh" "$tmp/scripts/pve-create-lxc.sh"
+refuses "needs root" 'run as root' unshare --user "$tmp/scripts/pve-create-lxc.sh" -y
 PVE_STUB_VERSION=8.3.5 refuses "old Proxmox VE" '8.4 or newer' create -y
 refuses "id in use" 'id 100 is in use' create -y -i 100
 refuses "invalid id" 'invalid container id' create -y -i 12
