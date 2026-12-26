@@ -1,0 +1,11 @@
+# Install as /etc/asound.conf in a container without a sound card of its own.
+# Everything that is played goes to the loopback card, where MPD records it.
+pcm.!default {
+    type plug
+    slave.pcm "hw:@LOOPBACK_CARD@,0,0"
+}
+
+ctl.!default {
+    type hw
+    card "@LOOPBACK_CARD@"
+}

@@ -1,4 +1,4 @@
 # Install as /etc/modprobe.d/snd-aloop.conf.
-# index=-2 means "first free slot except 0", so that the loopback card never
-# takes the place of the default sound card.
-options snd-aloop index=-2 id=@LOOPBACK_CARD@
+# The fixed index keeps the loopback card from becoming the default card 0 and
+# its device names (/dev/snd/*C7*) stable, which containers rely on.
+options snd-aloop index=7 id=@LOOPBACK_CARD@

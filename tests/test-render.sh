@@ -8,7 +8,7 @@ export LC_ALL=C
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 render=$root/scripts/render-config.sh
 password=Test-Secret_0123456789
-files=(asoundrc icecast-mount.xml mpd-loopback.conf snd-aloop.modprobe.conf snd-aloop.modules.conf)
+files=(asound-container.conf asoundrc icecast-mount.xml mpd-loopback.conf snd-aloop.modprobe.conf snd-aloop.modules.conf)
 
 tmp=$(mktemp -d)
 mpd_pid=
