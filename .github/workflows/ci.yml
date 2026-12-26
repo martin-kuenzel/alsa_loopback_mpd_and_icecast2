@@ -43,19 +43,22 @@ jobs:
         run: tests/smoke-stream.sh
 
   pve:
-    # The kernel of the ubuntu-24.04 runner has no snd-aloop.
-    runs-on: ubuntu-22.04
+    # The kernels of GitHub's runners are built without sound: use a VM.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Install snd-aloop and ffmpeg
+      - name: Install QEMU
         run: |
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            curl ffmpeg "linux-modules-extra-$(uname -r)"
+            cloud-image-utils curl openssh-client qemu-system-x86 qemu-utils
+
+      - name: Allow access to KVM
+        run: sudo chmod 666 /dev/kvm
 
       - name: Create a container with the Proxmox helper and listen to it
-        run: sudo PVE_TEST_MODIFY_HOST=1 tests/test-pve.sh
+        run: tests/run-pve-vm.sh

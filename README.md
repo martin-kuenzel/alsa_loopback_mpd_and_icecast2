@@ -215,7 +215,7 @@ tests/test-check.sh           # check-setup.sh with made-up configurations
 tests/smoke-stream.sh         # streams a generated tone through real mpd and icecast2
 ```
 
-CI also runs `tests/test-pve.sh`: the Proxmox helper with a stubbed Proxmox command line, a real snd-aloop and a real Debian container.
+CI also runs `tests/test-pve.sh`: the Proxmox helper with a stubbed Proxmox command line, a real snd-aloop and a real Debian container. As the CI machines have no sound modules, `tests/run-pve-vm.sh` runs it in a throwaway Debian VM; that also works on any x86 machine with KVM and does not change it.
 
 > `tests/test-pve.sh` changes the machine it runs on: it loads kernel modules and writes to `/etc`. Use it on throwaway machines only. It needs root and docker, and refuses to start without `PVE_TEST_MODIFY_HOST=1`.
 
