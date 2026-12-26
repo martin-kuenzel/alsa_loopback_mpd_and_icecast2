@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Contains a password. Paste into /etc/icecast2/icecast.xml, inside <icecast>,
      and keep that file unreadable for other users. -->
 <mount type="normal">

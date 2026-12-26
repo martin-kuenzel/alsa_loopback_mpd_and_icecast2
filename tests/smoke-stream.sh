@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Streams a test tone from a real MPD to a real Icecast, using the rendered
 # configuration, and listens to the result. Needs no sound card and no root and
 # touches neither installed configuration nor running services.

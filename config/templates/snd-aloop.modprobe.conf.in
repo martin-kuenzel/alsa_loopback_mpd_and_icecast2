@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Install as /etc/modprobe.d/snd-aloop.conf.
 # The fixed index keeps the loopback card from becoming the default card 0 and
 # its device names (/dev/snd/*C7*) stable, which containers rely on.

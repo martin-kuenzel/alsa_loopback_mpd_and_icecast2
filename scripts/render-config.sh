@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Fills config/templates/*.in with the settings from an env file.
 # Only writes to the output directory; installing the result is up to you.
 set -euo pipefail
