@@ -1,0 +1,2 @@
+# Install as /etc/modules-load.d/snd-aloop.conf: loads the loopback card at boot.
+snd-aloop
