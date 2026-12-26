@@ -89,7 +89,7 @@ as_user=()
 new_root
 before=$(cd "$r" && find . -type f -exec cksum {} + | sort)
 check "healthy setup" 0 '!^(WARN|FAIL|SKIP)' '^OK .*no enabled "alsa"' '^OK .*different ports' \
-    '^OK .*bound to 127.0.0.1' '^OK .*default password' '^OK .*mpd.conf contains a password and is not' \
+    '^OK .*only listens on this machine' '^OK .*default password' '^OK .*mpd.conf contains a password and is not' \
     '^OK .*icecast.xml contains a password and is not' '^OK .*at boot' '^OK .*icecast2.service'
 [ "$before" = "$(cd "$r" && find . -type f -exec cksum {} + | sort)" ] ||
     { echo "FAIL  files were modified"; failures=$((failures + 1)); }
@@ -127,6 +127,9 @@ for address in 0.0.0.0 any ::; do
         bind_to_address \"$address\"" >"$r/etc/mpd.conf"
     check "httpd bound to $address" 0 '^WARN .*all interfaces'
 done
+
+new_root; mpd_output httpd $'port "8001"\nbind_to_address "192.168.1.42"' >"$r/etc/mpd.conf"
+check "httpd bound to a LAN address" 0 '^WARN .*reachable at 192.168.1.42'
 
 new_root; icecast_xml hackme 8000 >"$r/etc/icecast2/icecast.xml"
 check "default Icecast password" 1 '^FAIL .*default password for: source-password' '!hackme'

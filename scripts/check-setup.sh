@@ -83,11 +83,11 @@ parse_icecast() {
         }' "$1"
 }
 
-# check_mode FILE OWNER: FILE holds a password, so other users must not read it.
+# check_mode FILE: FILE holds a password, so other users must not read it.
 check_mode() {
     case $(stat -L -c %a "$1") in
         *[4567]) result WARN "$1 contains a password and is world-readable" \
-            "sudo chown $2 $1 && sudo chmod 640 $1" ;;
+            "sudo chmod o= $1 (mpd or icecast2 must still be able to read it)" ;;
         *) result OK "$1 contains a password and is not world-readable" ;;
     esac
 }
@@ -171,7 +171,7 @@ check_icecast() {
     else
         result OK "$file does not use the default password"
     fi
-    if grep -qx password <<<"$parsed"; then check_mode "$file" root:icecast; fi
+    if grep -qx password <<<"$parsed"; then check_mode "$file"; fi
 }
 
 check_mpd() {
@@ -225,13 +225,17 @@ check_mpd() {
                             '' | any | 0.0.0.0 | '*' | :: | '[::]')
                                 result WARN "MPD httpd output on port $port listens on all interfaces, without a password" \
                                     "set in $file: bind_to_address \"127.0.0.1\"" ;;
-                            *) result OK "MPD httpd output on port $port is bound to $bind only" ;;
+                            127.* | ::1 | '[::1]' | localhost)
+                                result OK "MPD httpd output on port $port only listens on this machine" ;;
+                            *)
+                                result WARN "MPD httpd output on port $port is reachable at $bind, without a password" \
+                                    "unless intended, set in $file: bind_to_address \"127.0.0.1\"" ;;
                         esac
                     fi
                     ;;
             esac
         done <<<"$parsed"
-        if grep -qx password <<<"$parsed"; then check_mode "$file" mpd:audio; fi
+        if grep -qx password <<<"$parsed"; then check_mode "$file"; fi
     done
 
     # Statements about the whole configuration need all of its files.
