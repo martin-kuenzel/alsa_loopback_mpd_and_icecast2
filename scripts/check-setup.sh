@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Read-only diagnostics for the ALSA loopback -> MPD -> Icecast2 setup.
 # Changes nothing, never prints passwords. Exit status: 1 if any check FAILs, else 0.
 # Usage: [sudo] scripts/check-setup.sh
@@ -8,6 +9,8 @@ set -u
 root=${CHECK_ROOT:-}
 mpd_conf=/etc/mpd.conf
 icecast_xml=/etc/icecast2/icecast.xml
+in_container=''
+[ ! -e "$root/run/systemd/container" ] || in_container=1
 failed=0
 
 # result STATUS MESSAGE [HINT]
@@ -96,6 +99,10 @@ check_commands() {
     local cmd search="$PATH:/usr/sbin:/sbin"
     [ -z "$root" ] || search="$root/usr/bin:$root/usr/sbin"
     for cmd in mpd:mpd mpc:mpc icecast2:icecast2 aplay:alsa-utils modprobe:kmod; do
+        if [ "$cmd" = modprobe:kmod ] && [ -n "$in_container" ]; then
+            result SKIP "command modprobe: only needed on the container's host"
+            continue
+        fi
         if (PATH=$search; command -v "${cmd%:*}" >/dev/null); then
             result OK "command ${cmd%:*} found"
         else
@@ -109,10 +116,17 @@ check_loopback() {
     # The driver name is matched, as the card id in [] can be changed.
     if grep -qs '\]: Loopback - ' "$root/proc/asound/cards"; then
         result OK "Loopback sound card present"
+    elif [ -n "$in_container" ]; then
+        result FAIL "no Loopback card in $root/proc/asound/cards" \
+            "on the container's host: sudo modprobe snd-aloop, and pass its /dev/snd devices to this container"
     else
         result FAIL "no Loopback card in $root/proc/asound/cards" "sudo modprobe snd-aloop"
     fi
 
+    if [ -n "$in_container" ]; then
+        result SKIP "snd-aloop at boot: loaded by the container's host" "check it there"
+        return
+    fi
     for file in "$root"/etc/modules "$root"/{etc,run,usr/lib}/modules-load.d/*.conf; do
         [ -e "$file" ] || continue
         if [ ! -r "$file" ]; then unreadable=$file
@@ -130,7 +144,7 @@ check_loopback() {
 }
 
 check_services() {
-    local unit
+    local unit exposed
     if [ ! -d "$root/run/systemd/system" ] || ! command -v systemctl >/dev/null; then
         result SKIP "services: systemd is not running" "check by hand that mpd and icecast2 run"
         return
@@ -143,6 +157,17 @@ check_services() {
                 "sudo systemctl restart $unit; then: journalctl -u $unit"
         fi
     done
+
+    # Lines like "Listen=[::]:6600 (Stream)", with drop-ins applied.
+    exposed=$(systemctl show -p Listen mpd.socket 2>/dev/null |
+        grep -Ev '^(Listen=(/.*|127\..*|\[::1\].*)?)?$')
+    if [ -n "$exposed" ] && { systemctl is-enabled --quiet mpd.socket 2>/dev/null ||
+        systemctl is-active --quiet mpd.socket; }; then
+        result WARN "mpd.socket opens MPD's control port to the network, ignoring bind_to_address" \
+            "sudo systemctl disable --now mpd.socket && sudo systemctl restart mpd.service"
+    else
+        result OK "mpd.socket is off or only reachable from this machine"
+    fi
 }
 
 # Sets icecast_ports: list with surrounding spaces, or empty if unknown.

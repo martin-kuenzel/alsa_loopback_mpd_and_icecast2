@@ -1,3 +1,8 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+# Adapted from this Raspberry Pi Stack Exchange answer (CC BY-SA), with the
+# card names replaced by settings and comments added:
+#   https://raspberrypi.stackexchange.com/a/57801
+#
 # Install as ~/.asoundrc of the user whose programs produce the sound.
 #
 # Duplicates everything that is played: once to the real sound card, once to

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Tests scripts/render-config.sh. Needs no root and no sound card; checks that
 # use mpd, aplay or xmllint are skipped where these are not installed.
 # shellcheck disable=SC2016  # "check ... eval '...'" expands its argument later

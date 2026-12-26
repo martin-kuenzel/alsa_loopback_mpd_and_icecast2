@@ -18,6 +18,8 @@ program (eg. chromium)
                                  listeners with an account
 ```
 
+On a Proxmox VE host, a script can put all of this into a container: see [Proxmox VE](#proxmox-ve). For any other machine, follow the steps below.
+
 # Setting up an ALSA loopback, pipelining it to mpd.service, and then relaying it to icecast2.service
 
 Run all commands from the root of this repository, as your normal user. Values such as `Loopback` or `/mpd.ogg` are the defaults; adapt them if you change the settings.
@@ -66,7 +68,7 @@ sudo modprobe snd-aloop
 cat /proc/asound/cards        # now also lists [Loopback       ]
 ```
 
-The first file loads the module at every boot, the second one sets the name of the card and keeps it from becoming card 0.
+The first file loads the module at every boot, the second one sets the name of the card and gives it the fixed number 7. So it never becomes the default card 0, and its device names (`/dev/snd/*C7*`) stay the same.
 
 > Module options only take effect while the module is being loaded. If snd-aloop was loaded already, or you change the options later, stop all programs that play sound and reload it:
 > ```
@@ -133,9 +135,12 @@ Start Icecast first, so that MPD can connect to it:
 
 ```
 sudo systemctl enable icecast2.service mpd.service
+sudo systemctl disable --now mpd.socket
 sudo systemctl restart icecast2.service
 sudo systemctl restart mpd.service
 ```
+
+Enabling `mpd.service` also enables `mpd.socket`, which listens on port 6600 on all interfaces, whatever `bind_to_address` in `/etc/mpd.conf` says. MPD has no password by default, so anybody in the network could control it. Without the socket MPD opens the port itself, as configured in `/etc/mpd.conf` (default: `localhost`). Repeat the `disable` line whenever you enable `mpd.service` again.
 
 Add the loopback device to the MPD playlist (once, MPD remembers it) and start playback:
 
@@ -175,7 +180,7 @@ curl -s -m 3 -o /dev/null -w '%{http_code}\n' -u NAME http://localhost:8000/mpd.
 
 ## 9. Troubleshooting
 
-`sudo scripts/check-setup.sh` changes nothing and prints no passwords. It checks the installed commands, the loopback card, the services, default passwords, file permissions, port conflicts and MPD's outputs. Every `FAIL` or `WARN` comes with a hint. Without sudo, the checks of protected files are skipped. It cannot tell whether sound actually flows.
+`sudo scripts/check-setup.sh` changes nothing and prints no passwords. It checks the installed commands, the loopback card, the services, the reach of MPD's control port, default passwords, file permissions, port conflicts and MPD's outputs. Every `FAIL` or `WARN` comes with a hint. Without sudo, the checks of protected files are skipped. It cannot tell whether sound actually flows.
 
 | Symptom | What to do |
 | --- | --- |
@@ -188,8 +193,9 @@ curl -s -m 3 -o /dev/null -w '%{http_code}\n' -u NAME http://localhost:8000/mpd.
 
 ## 10. Security
 
-- **Nothing is encrypted.** The audio, the listener passwords and the Icecast admin password travel over the network in clear text. Outside a trusted LAN, put Icecast behind a VPN or a reverse proxy with TLS, and keep port 8000 closed to the internet.
+- **Nothing is encrypted.** The audio, the listener passwords and the Icecast admin password travel over the network in clear text. Outside a trusted LAN, put Icecast behind a VPN or a reverse proxy with TLS, and keep port 8000 closed to the internet. This howto does not cover that yet, see [BACKLOG.md](BACKLOG.md).
 - **The test stream has no login.** It is bound to `127.0.0.1` for that reason. With `HTTPD_BIND` set to a LAN address, everybody there can listen in.
+- **MPD's control port 6600 has no password.** Keep `mpd.socket` disabled (step 7) and `bind_to_address` in `/etc/mpd.conf` on `localhost`. Otherwise others in the network can change what is played and streamed.
 - **Everything you play is streamed**, including calls and notifications.
 - Icecast stores listener passwords as unsalted MD5 hashes, which are easy to crack. Use passwords that are not used elsewhere.
 - Passwords are in `config/loopback.env`, `build/`, `/etc/mpd-loopback.conf`, `/etc/icecast2/icecast.xml` and its backups. Keep these unreadable for others. The first two are ignored by git; never commit them. `build/` can be deleted after the installation.
@@ -209,4 +215,79 @@ tests/test-check.sh           # check-setup.sh with made-up configurations
 tests/smoke-stream.sh         # streams a generated tone through real mpd and icecast2
 ```
 
-The ALSA part (snd-aloop, `~/.asoundrc`, recording from the loopback) needs a real machine and cannot be tested in CI. Try changes to it by hand, following step 7.
+CI also runs `tests/test-pve.sh`: the Proxmox helper with a stubbed Proxmox command line, a real snd-aloop and a real Debian container.
+
+> `tests/test-pve.sh` changes the machine it runs on: it loads kernel modules and writes to `/etc`. Use it on throwaway machines only. It needs root and docker, and refuses to start without `PVE_TEST_MODIFY_HOST=1`.
+
+So the loopback itself is tested, but `~/.asoundrc` together with a real output card is not. Try changes to it by hand, following step 7.
+
+# Proxmox VE
+
+`scripts/pve-create-lxc.sh` replaces the steps above on a Proxmox VE host (8.4 or newer):
+
+- **On the host** it loads `snd-aloop`, now and at every boot (`/etc/modules-load.d/snd-aloop.conf`, `/etc/modprobe.d/snd-aloop.conf`). Nothing else is installed there.
+- **In a new container** (unprivileged, Debian 13, started at boot) it installs and configures MPD and Icecast, creates a listener account and starts the stream. The container only gets the devices of the loopback card.
+
+It runs as root on your host, so read it first. In a root shell there:
+
+```
+wget -O loopback.tar.gz https://github.com/martin-kuenzel/alsa_loopback_mpd_and_icecast2/archive/refs/heads/master.tar.gz
+tar -xzf loopback.tar.gz
+cd alsa_loopback_mpd_and_icecast2-master
+less scripts/pve-create-lxc.sh scripts/setup-container.sh
+scripts/pve-create-lxc.sh
+```
+
+It shows what it is going to do and asks before changing anything. Without options it takes the next free id, the storages `local-lvm` (container) and `local` (template), the bridge `vmbr0` and DHCP. For example, with other values:
+
+```
+scripts/pve-create-lxc.sh -i 150 -n radio -s local-zfs -t local -b vmbr1 -a 192.168.1.50/24,gw=192.168.1.1
+```
+
+`-h` lists all options. Stream settings are read from `config/loopback.env` (step 3), which is created with a random source password if it does not exist; `OUTPUT_CARD` is not used.
+
+At the end the script prints the address of the container. The stream address and the passwords of the listener and the Icecast admin are in a file inside it:
+
+```
+pct exec CTID -- cat /root/icecast-credentials.txt
+```
+
+Further accounts are managed as in step 8. `pct exec CTID -- /usr/local/sbin/check-setup` runs the checks of step 9. The [security notes](#10-security) apply here too.
+
+## Other containers as sound sources
+
+The new container streams whatever is played on the loopback card, so another container can be the source. Pass the control and playback devices to it, using `--devN` numbers that are free in its configuration, and make the loopback card its default sound device. `OTHER` is its id; run this in the directory of the repository:
+
+```
+pct set OTHER --dev0 /dev/snd/controlC7,gid=29,mode=0660 --dev1 /dev/snd/pcmC7D0p,gid=29,mode=0660
+scripts/render-config.sh
+pct push OTHER build/asound-container.conf /etc/asound.conf --perms 0644
+pct reboot OTHER
+```
+
+29 is the group `audio` in Debian and Ubuntu; for other systems see `getent group audio` in the container. The user who runs the program has to be in that group.
+
+> Only one program can play at a time, across all containers: the configuration uses a single stream (subdevice 0) of the loopback card and mixes nothing. A second program gets "Device or resource busy" until the first one closes the device.
+
+## Removing it
+
+If other containers use the loopback devices, remove those from them first, as a container does not start when a device is missing: `pct set OTHER --delete dev0,dev1`, then `pct reboot OTHER`. Also delete their `/etc/asound.conf`. Then:
+
+```
+pct stop CTID
+pct destroy CTID
+rm /etc/modules-load.d/snd-aloop.conf /etc/modprobe.d/snd-aloop.conf
+modprobe -r snd-aloop
+```
+
+Files of these names that existed before were kept with the suffix `.~1~`.
+
+## Limits
+
+- There is no speaker output, only the stream.
+- It was tested in CI against a stubbed Proxmox command line with a real Debian container, not on a real Proxmox host.
+
+# License
+
+- Scripts, tests, workflow and configuration: GPL-3.0-or-later, see [LICENSE](LICENSE).
+- `README.md`, `BACKLOG.md` and `config/templates/asoundrc.in`: [CC BY-SA 4.0](LICENSE-CC-BY-SA-4.0). The template is adapted from a [Stack Exchange answer](https://raspberrypi.stackexchange.com/a/57801), which is under CC BY-SA too.

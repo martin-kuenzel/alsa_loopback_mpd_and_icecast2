@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Tests scripts/check-setup.sh against fixture roots. Exit status: 0 if all pass.
 set -u
 umask 022
@@ -11,15 +12,20 @@ chmod 755 "$tmp/check-setup.sh"
 failures=0
 secret=S3cret-value
 
-# systemctl stub: units listed in $STUB_ACTIVE are active.
+# systemctl stub: units listed in $STUB_ACTIVE are active, mpd.socket is enabled
+# if $STUB_LISTEN is set and listens there.
 mkdir "$tmp/stub"
 cat >"$tmp/stub/systemctl" <<'STUB'
 #!/bin/sh
+case $1 in
+    is-enabled) [ -n "$STUB_LISTEN" ]; exit ;;
+    show) printf 'Listen=/run/mpd/socket (Stream)\nListen=%s (Stream)\n' "${STUB_LISTEN:-[::]:6600}"; exit ;;
+esac
 case " $STUB_ACTIVE " in *" $3 "*) exit 0 ;; esac
 exit 3
 STUB
 chmod 755 "$tmp/stub/systemctl"
-export PATH="$tmp/stub:$PATH" STUB_ACTIVE="mpd.service icecast2.service"
+export PATH="$tmp/stub:$PATH" STUB_ACTIVE="mpd.service icecast2.service" STUB_LISTEN=
 
 mpd_output() { # TYPE [EXTRA LINES]
     printf 'audio_output {\n    type "%s" # comment\n    name "%s"\n%s\n}\n' "$1" "$1" "${2:-}"
@@ -90,7 +96,7 @@ new_root
 before=$(cd "$r" && find . -type f -exec cksum {} + | sort)
 check "healthy setup" 0 '!^(WARN|FAIL|SKIP)' '^OK .*no enabled "alsa"' '^OK .*different ports' \
     '^OK .*only listens on this machine' '^OK .*default password' '^OK .*mpd.conf contains a password and is not' \
-    '^OK .*icecast.xml contains a password and is not' '^OK .*at boot' '^OK .*icecast2.service'
+    '^OK .*mpd.socket' '^OK .*icecast.xml contains a password and is not' '^OK .*at boot' '^OK .*icecast2.service'
 [ "$before" = "$(cd "$r" && find . -type f -exec cksum {} + | sort)" ] ||
     { echo "FAIL  files were modified"; failures=$((failures + 1)); }
 
@@ -105,8 +111,20 @@ check "module only in a comment" 0 '^WARN .*not loaded at boot'
 echo snd_aloop >"$r/etc/modules"
 check "module in /etc/modules" 0 '^OK .*at boot .*/etc/modules'
 
+new_root; echo lxc >"$r/run/systemd/container"
+rm "$r/usr/bin/modprobe" "$r/etc/modules-load.d/snd-aloop.conf"
+check "container" 0 '^SKIP .*modprobe' '^SKIP .*at boot' '^OK .*Loopback' '!^(WARN|FAIL)'
+sed -i /Loopback/d "$r/proc/asound/cards"
+check "container without Loopback card" 1 '^FAIL .*no Loopback card' '-> on the container.s host'
+
 new_root
 STUB_ACTIVE=mpd.service check "icecast2 inactive" 1 '^OK .*mpd.service' '^FAIL .*icecast2.service'
+for address in '[::]:6600' 0.0.0.0:6600 192.168.1.42:6600; do
+    STUB_LISTEN=$address check "mpd.socket on $address" 0 '^WARN .*mpd.socket opens'
+done
+for address in 127.0.0.1:6600 '[::1]:6600'; do
+    STUB_LISTEN=$address check "mpd.socket on $address" 0 '^OK .*mpd.socket' '!^WARN'
+done
 rm -r "$r/run"
 check "no systemd" 0 '^SKIP .*systemd'
 
