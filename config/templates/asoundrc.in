@@ -1,0 +1,55 @@
+# Install as ~/.asoundrc of the user whose programs produce the sound.
+#
+# Duplicates everything that is played: once to the real sound card, once to
+# the loopback card, where MPD records it.
+
+pcm.multi {
+    type route
+    slave.pcm {
+        type multi
+        slaves.a.pcm "output"
+        slaves.b.pcm "loopin"
+        slaves.a.channels 2
+        slaves.b.channels 2
+        bindings.0.slave a
+        bindings.0.channel 0
+        bindings.1.slave a
+        bindings.1.channel 1
+        bindings.2.slave b
+        bindings.2.channel 0
+        bindings.3.slave b
+        bindings.3.channel 1
+    }
+
+    ttable.0.0 1
+    ttable.1.1 1
+    ttable.0.2 1
+    ttable.1.3 1
+}
+
+pcm.!default {
+    type plug
+    slave.pcm "multi"
+}
+
+ctl.!default {
+    type hw
+    card "@OUTPUT_CARD@"
+}
+
+pcm.output {
+    type hw
+    card "@OUTPUT_CARD@"
+}
+
+# What is played to device 0 of the loopback card ...
+pcm.loopin {
+    type plug
+    slave.pcm "hw:@LOOPBACK_CARD@,0,0"
+}
+
+# ... is recorded from its device 1.
+pcm.loopout {
+    type plug
+    slave.pcm "hw:@LOOPBACK_CARD@,1,0"
+}

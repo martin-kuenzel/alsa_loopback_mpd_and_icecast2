@@ -1,0 +1,14 @@
+<!-- Contains a password. Paste into /etc/icecast2/icecast.xml, inside <icecast>,
+     and keep that file unreadable for other users. -->
+<mount type="normal">
+    <mount-name>@ICECAST_MOUNT@</mount-name>
+    <!-- Source login for this mount only, used instead of <source-password>. -->
+    <username>source</username>
+    <password>@ICECAST_SOURCE_PASSWORD@</password>
+    <!-- Listeners have to log in. Icecast's user must be able to write the
+         file, and also its directory for deleting accounts to work. -->
+    <authentication type="htpasswd">
+        <option name="filename" value="@ICECAST_AUTH_FILE@"/>
+        <option name="allow_duplicate_users" value="0"/>
+    </authentication>
+</mount>

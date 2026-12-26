@@ -1,0 +1,36 @@
+# Contains a password. Install as /etc/mpd-loopback.conf, readable by mpd only:
+#   sudo install -o mpd -g root -m 0400 mpd-loopback.conf /etc/mpd-loopback.conf
+# and add this line to /etc/mpd.conf:
+#   include "/etc/mpd-loopback.conf"
+#
+# Remove or disable every "alsa" audio_output in /etc/mpd.conf. MPD would play
+# the recorded sound on the sound card a second time.
+
+# Test stream WITHOUT authentication; keep it off untrusted networks.
+audio_output {
+    type            "httpd"
+    name            "@STREAM_NAME@ (test)"
+    encoder         "vorbis"
+    bind_to_address "@HTTPD_BIND@"
+    port            "@HTTPD_PORT@"
+    bitrate         "@STREAM_BITRATE@"
+    format          "@STREAM_FORMAT@"
+    always_on       "yes"
+}
+
+# Password protected stream through Icecast. User and password are those of the
+# <mount> in icecast-mount.xml.
+audio_output {
+    type            "shout"
+    name            "@STREAM_NAME@"
+    protocol        "icecast2"
+    encoder         "vorbis"
+    host            "@ICECAST_HOST@"
+    port            "@ICECAST_PORT@"
+    mount           "@ICECAST_MOUNT@"
+    user            "source"
+    password        "@ICECAST_SOURCE_PASSWORD@"
+    bitrate         "@STREAM_BITRATE@"
+    format          "@STREAM_FORMAT@"
+    always_on       "yes"
+}
