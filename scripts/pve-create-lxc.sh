@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Proxmox VE helper: creates an unprivileged Debian container that streams what
 # is played on a loopback sound card. Run as root on the Proxmox VE host.
 set -euo pipefail
@@ -56,7 +57,8 @@ version=$(pveversion | sed -n 's|^pve-manager/\([0-9.]*\).*|\1|p')
     die "Proxmox VE 8.4 or newer is required, this is ${version:-unknown}"
 [[ -n $ctid ]] || ctid=$(pvesh get /cluster/nextid)
 [[ $ctid =~ ^[1-9][0-9]{2,8}$ ]] || die "invalid container id"
-[[ ! -e /etc/pve/lxc/$ctid.conf && ! -e /etc/pve/qemu-server/$ctid.conf ]] || die "id $ctid is in use"
+# Knows the guests of all cluster nodes.
+pvesh get /cluster/nextid --vmid "$ctid" >/dev/null 2>&1 || die "id $ctid is in use or not allowed"
 pvesm status --storage "$storage" --content rootdir >/dev/null ||
     die "storage $storage cannot hold containers; choose one with -s"
 pvesm status --storage "$template_storage" --content vztmpl >/dev/null ||
@@ -72,7 +74,7 @@ This will
   - install MPD and Icecast in it; Icecast is reachable from the network
 EOF
 if [[ -z $yes ]]; then
-    read -rp 'Continue? [y/N] ' answer
+    read -rp 'Continue? [y/N] ' answer || echo
     [[ $answer == [yY]* ]] || die "cancelled"
 fi
 
@@ -102,10 +104,18 @@ card=$(sed -n 's/^options snd-aloop .*id=//p' "$work/out/snd-aloop.modprobe.conf
 
 # --- Host -------------------------------------------------------------------
 
+# Everything secret has been written. PVE creates the container's directories
+# with our umask, and the container's own root must be able to enter them.
+umask 022
+
+install_config() { # SOURCE TARGET
+    cmp -s "$1" "$2" || install -m 0644 --backup=numbered "$1" "$2"
+}
+
 step "Loading snd-aloop on the host"
-install -m 0644 --backup=numbered "$work/out/snd-aloop.modules.conf" /etc/modules-load.d/snd-aloop.conf
+install_config "$work/out/snd-aloop.modules.conf" /etc/modules-load.d/snd-aloop.conf
 # modprobe ignores files not ending in .conf, so backups there do no harm.
-install -m 0644 --backup=numbered "$work/out/snd-aloop.modprobe.conf" /etc/modprobe.d/snd-aloop.conf
+install_config "$work/out/snd-aloop.modprobe.conf" /etc/modprobe.d/snd-aloop.conf
 modprobe snd-aloop
 [[ $(readlink "/proc/asound/$card") == "card$index" ]] ||
     die "snd-aloop was already loaded with other options; run: modprobe -r snd-aloop, then try again"
@@ -122,10 +132,11 @@ done
 
 step "Creating container $ctid"
 pveam update >/dev/null || echo "warning: could not update the template list" >&2
+arch=$(dpkg --print-architecture)
 template=$(pveam available --section system |
-    awk '$2 ~ /^debian-13-standard_/ { print $2 }' | sort -V | tail -n 1)
-[[ -n $template ]] || die "no Debian 13 template available"
-pveam list "$template_storage" | grep -qF "vztmpl/$template" || pveam download "$template_storage" "$template"
+    awk -v arch="_$arch." '$2 ~ /^debian-13-standard_/ && index($2, arch) { print $2 }' | sort -V | tail -n 1)
+[[ -n $template ]] || die "no Debian 13 template for $arch available"
+pveam list "$template_storage" | grep -F "vztmpl/$template" >/dev/null || pveam download "$template_storage" "$template"
 
 pct create "$ctid" "$template_storage:vztmpl/$template" --hostname "$name" \
     --unprivileged 1 --features nesting=1 --onboot 1 \

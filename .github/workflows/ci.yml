@@ -1,8 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 name: CI
 
 on:
   push:
-    branches: [master]
   pull_request:
   workflow_dispatch:
 
@@ -41,3 +41,20 @@ jobs:
 
       - name: Smoke test with real MPD and Icecast
         run: tests/smoke-stream.sh
+
+  pve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install snd-aloop and ffmpeg
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            curl ffmpeg "linux-modules-extra-$(uname -r)"
+
+      - name: Create a container with the Proxmox helper and listen to it
+        run: sudo PVE_TEST_MODIFY_HOST=1 tests/test-pve.sh
